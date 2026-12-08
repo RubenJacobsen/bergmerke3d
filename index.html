@@ -16,7 +16,7 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
 #scenePicker{border-bottom:1px solid #ccd8d2;margin-bottom:12px;padding-bottom:8px}
 #scenePicker label{display:block;font-size:13px;margin:8px 0 4px}
 #scenePicker select{width:100%;margin-bottom:8px}
-#scenePicker select,#searchText{box-sizing:border-box;border:1px solid #97aca5;border-radius:6px;padding:8px;font:inherit;font-size:13px;color:#17352d;background:white}
+#scenePicker select,#boltLength,#boltDiameter,#searchText{box-sizing:border-box;border:1px solid #97aca5;border-radius:6px;padding:8px;font:inherit;font-size:13px;color:#17352d;background:white}
 #searchText{flex:1;min-width:0;width:120px}
 </style>
 <script src="https://js.arcgis.com/4.34/"></script>
@@ -98,11 +98,11 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
     <fieldset id="boltSettings" disabled style="border:0;padding:0;margin:0">
       <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltAzimuth">Retning</label><input id="boltAzimuth" type="range" min="0" max="360" step="1" value="0"><output id="boltAzimuthVal">0°</output></div>
       <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltInclination">Helling</label><input id="boltInclination" type="range" min="-90" max="90" step="1" value="-10"><output id="boltInclinationVal">−10°</output></div>
-      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltLength">Lengde</label><input id="boltLength" type="range" min="0.1" max="20" step="0.1" value="3"><output id="boltLengthVal">3 m</output></div>
-      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltDiameter">Diameter</label><input id="boltDiameter" type="range" min="10" max="100" step="1" value="25"><output id="boltDiameterVal">25 mm</output></div>
+      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltLength">Lengde</label><select id="boltLength"><option value="3" selected>3 m</option><option value="4">4 m</option><option value="5">5 m</option><option value="6">6 m</option></select><output id="boltLengthVal">3 m</output></div>
+      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltDiameter">Diameter</label><select id="boltDiameter"><option value="16">Ø16</option><option value="20" selected>Ø20</option><option value="25">Ø25</option><option value="32">Ø32</option></select><output id="boltDiameterVal">25 mm</output></div>
       <div class="buttons"><button id="reverseBolt">Snu retning</button><button id="deleteBolt" disabled style="color:#a41b24">Slett valt bolt</button></div>
     </fieldset>
-    <p class="small">Sliderane gjeld valt bolt eller neste nye bolt. For betre synlegheit blir bolten vist med dobbel diameter og 30 cm utstikk motsett boltretninga. Lengde og diameter i felta og JSON er faktiske verdiar; utstikket er berre vising.</p>
+    <p class="small">Felta gjeld valt bolt eller neste nye bolt. For betre synlegheit blir bolten vist med dobbel diameter og 30 cm utstikk motsett boltretninga. Lengde og diameter i felta og JSON er faktiske verdiar; utstikket er berre vising.</p>
     <p id="boltInfo" class="small"></p>
   </details>
   <div id="status" class="small">Lastar ArcGIS JavaScript SDK …</div>
@@ -245,7 +245,7 @@ require([
     const g=selectedBolt();
     for(const [id,field] of Object.entries(boltFields)){
       if(g)$(id).value=g.attributes[field];
-      $(id+'Val').textContent=$(id).value+(id==='boltLength'?' m':id==='boltDiameter'?' mm':'°');
+      $(id+'Val').textContent=id==='boltDiameter'?'Ø'+$(id).value:id==='boltLength'?$(id).value+' m':$(id).value+'°';
     }
     $('boltInfo').textContent=g ? `Innfesting: X ${g.attributes.anchor[0].toFixed(2)}, Y ${g.attributes.anchor[1].toFixed(2)}, Z ${g.attributes.anchor[2].toFixed(2)}. Snu retning vender heile bolten 180° rundt innfestinga.` : 'Vel verdiar for neste bolt, eller vel ein eksisterande bolt i lista.';
     enable();
@@ -279,7 +279,7 @@ require([
       readBolt();
     }catch(e){error(e);}
   }
-  for(const id of Object.keys(boltFields))$(id).oninput=editBolt;
+  for(const id of Object.keys(boltFields))$(id)[['boltLength','boltDiameter'].includes(id)?'onchange':'oninput']=editBolt;
   $('reverseBolt').onclick=()=>{$('boltAzimuth').value=(Number($('boltAzimuth').value)+180)%360;$('boltInclination').value=-Number($('boltInclination').value);editBolt();};
   $('deleteBolt').onclick=()=>{
     const g=selectedBolt();if(!g||sceneBusy)return;
