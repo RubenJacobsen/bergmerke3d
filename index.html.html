@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="nn">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bergmerke 3D – Ruben</title>
+<link rel="stylesheet" href="https://js.arcgis.com/4.34/esri/themes/light/main.css" />
+<style>
+html,body{margin:0;height:100%;font-family:system-ui,Segoe UI,Arial,sans-serif;color:#17352d}
+#viewDiv{position:absolute;inset:0}
+#panel{position:absolute;z-index:10;left:12px;top:12px;width:min(340px,calc(100vw - 48px));background:rgba(255,255,255,.94);box-shadow:0 5px 25px #0003;border-radius:12px;padding:16px}
+h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:1.45}button{cursor:pointer;border:1px solid #97aca5;border-radius:8px;padding:9px 11px;background:#fff;font-weight:600;color:#17352d}button.active{background:#c92e31;color:white;border-color:#c92e31}button:disabled{opacity:.45;cursor:default}.slider-row{display:grid;grid-template-columns:24px 1fr 70px;align-items:center;gap:8px;margin:6px 0}.slider-row output{text-align:right;font-variant-numeric:tabular-nums}.slider-row input{width:100%;min-width:0}.buttons{display:flex;flex-wrap:wrap;gap:6px}.small{font-size:12px;white-space:pre-wrap;line-height:1.45}#status{margin:12px 0 0;background:#edf2ef;padding:8px;border-radius:6px}#error{margin-top:8px;color:#a41b24;word-break:break-word}#more{margin-top:10px;font-size:12px;color:#52665e}
+</style>
+<style>
+#panel{max-height:calc(100vh - 56px);overflow-y:auto}
+#scenePicker{border-bottom:1px solid #ccd8d2;margin-bottom:12px;padding-bottom:8px}
+#scenePicker label{display:block;font-size:13px;margin:8px 0 4px}
+#scenePicker select{width:100%;margin-bottom:8px}
+#scenePicker select,#boltLength,#boltDiameter,#searchText{box-sizing:border-box;border:1px solid #97aca5;border-radius:6px;padding:8px;font:inherit;font-size:13px;color:#17352d;background:white}
+#searchText{flex:1;min-width:0;width:120px}
+</style>
+<script src="https://js.arcgis.com/4.34/"></script>
+</head>
+<body>
+<div id="viewDiv"></div>
+<aside id="panel">
+  <h1>Bergmerke 3D · boltar og plan</h1>
+  <p>Logg inn, vel gruppe og opne ei Web Scene frå ArcGIS Online.</p>
+  <section id="scenePicker" hidden>
+    <p id="account" class="small"></p>
+    <label for="groupSelect">Gruppe</label>
+    <select id="groupSelect"><option value="">Alle tilgjengelege scener</option></select>
+    <form id="sceneSearch">
+      <label for="searchText">Søk etter scene</label>
+      <div class="buttons"><input id="searchText" type="search" placeholder="Namn på scene"><button type="submit">Søk</button></div>
+    </form>
+    <label for="sceneSelect">Scene</label>
+    <select id="sceneSelect" disabled><option>Hentar scener …</option></select>
+    <div class="buttons"><button id="openScene" disabled>Opne scene</button><button id="moreScenes" hidden>Hent fleire</button></div>
+    <p id="sceneCount" class="small" aria-live="polite"></p>
+    <p id="currentScene" class="small">Ingen scene er opna.</p>
+  </section>
+  <details open>
+    <summary>Vising inne i berget</summary>
+    <p class="small">ArcGIS støttar ikkje gradvis gjennomsiktigheit for Integrated Mesh. Skjul meshen for å sjå boltar og plan bak bergflata.</p>
+    <label><input id="hideMesh" type="checkbox" disabled> Skjul mesh</label>
+    <div class="slider-row" style="grid-template-columns:75px 1fr 55px"><label for="groundTransparency">Terreng</label><input id="groundTransparency" type="range" min="0" max="100" step="5" value="0" disabled><output id="groundTransparencyVal">0 %</output></div>
+    <p id="meshVisibilityInfo" class="small">Opne ei scene først. Terrengslideren viser prosent gjennomsiktigheit for bakken under mesh.</p>
+  </details>
+  <div class="buttons">
+    <button id="login">Logg inn med SSO</button>
+    <button id="bolt" disabled>● Plasser bolt</button>
+    <button id="plane" disabled>▱ Teikn plan</button>
+    <button id="slice" disabled>Loddrett snitt</button>
+    <button id="navigate" class="active" disabled>Hand / naviger</button>
+    <button id="undo" disabled>Angre siste</button>
+    <button id="save" disabled>Lagre JSON</button>
+    <button id="zoomBolts" disabled>Zoom til annotasjonar</button>
+  </div>
+  <details open>
+    <summary style="margin-top:12px">Loddrett snitt</summary>
+    <p class="small">Trykk «Loddrett snitt» og klikk to punkt langs snittet. Høgdeskilnaden mellom punkta påverkar ikkje retninga. Esc avbryt. Eitt snitt er aktivt om gongen.</p>
+    <fieldset id="sliceSettings" disabled style="border:0;padding:0;margin:0">
+      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="sliceOffset">Flytting</label><input id="sliceOffset" type="range" min="-100" max="100" step="0.5" value="0"><output id="sliceOffsetVal">0 m</output></div>
+      <div class="slider-row" style="grid-template-columns:65px 1fr"><label for="sliceWidth">Breidd m</label><input id="sliceWidth" type="number" min="1" max="10000" step="1" value="100"></div>
+      <div class="slider-row" style="grid-template-columns:65px 1fr"><label for="sliceHeight">Høgd m</label><input id="sliceHeight" type="number" min="1" max="10000" step="1" value="100"></div>
+      <label><input id="sliceKeepAnnotations" type="checkbox" checked> Vis boltar og plan heile</label>
+      <div class="buttons" style="margin-top:8px"><button id="flipSlice">Snu snittside</button><button id="clearSlice">Fjern snitt</button></div>
+    </fieldset>
+    <p id="sliceInfo" class="small">Snittet skjer berre i visinga og blir fjerna ved scenebyte. Breidd og høgd avgrensar området som blir skore bort.</p>
+  </details>
+  <details open>
+    <summary style="margin-top:12px">Sprekkeplan · strøk og fall</summary>
+    <p class="small">Klikk to punkt langs strøket. Planet brukar midlere høgde og ei vassrett strøklinje. Fall blir målt frå vassrett (0°) til loddrett (90°).</p>
+    <label for="planeSelect">Plan som skal justerast</label>
+    <select id="planeSelect" style="width:100%"><option value="">Ingen plan</option></select>
+    <div class="slider-row" style="grid-template-columns:55px 1fr 70px"><label for="dip">Fall</label><input id="dip" type="range" min="0" max="90" step="1" value="45"><output id="dipVal">45°</output></div>
+    <div class="slider-row" style="grid-template-columns:55px 1fr 70px"><label for="planeWidth">Breidd</label><input id="planeWidth" type="range" min="1" max="50" step="0.5" value="10"><output id="planeWidthVal">10 m</output></div>
+    <div class="slider-row" style="grid-template-columns:55px 1fr 70px"><label for="planeLength">Lengde</label><input id="planeLength" type="range" min="0.1" max="100" step="0.1" value="10"><output id="planeLengthVal">10 m</output></div>
+    <p class="small"><span id="planeColor" style="display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #52665e;vertical-align:middle"></span> Lengde blir først bestemt av dei to klikka. Slideren justerer valt plan langs strøket, rundt midtpunktet.</p>
+    <button id="flipDip" disabled>Snu fallretning</button>
+    <fieldset id="planeTransform" disabled style="margin-top:10px;border:1px solid #ccd8d2;border-radius:6px">
+      <legend>Flytt og roter valt plan</legend>
+      <p class="small">Flytting i meter frå opphavleg midtpunkt. Positive verdiar er aust, nord og opp. Rotering skjer rundt midtpunktet.</p>
+      <div class="slider-row" style="grid-template-columns:55px 1fr"><label for="planeEast">Aust</label><input id="planeEast" type="number" step="0.5" value="0"></div>
+      <div class="slider-row" style="grid-template-columns:55px 1fr"><label for="planeNorth">Nord</label><input id="planeNorth" type="number" step="0.5" value="0"></div>
+      <div class="slider-row" style="grid-template-columns:55px 1fr"><label for="planeUp">Opp</label><input id="planeUp" type="number" step="0.5" value="0"></div>
+      <div class="slider-row" style="grid-template-columns:55px 1fr 70px"><label for="planeStrike">Strøk</label><input id="planeStrike" type="range" min="0" max="360" step="0.1" value="0"><output id="planeStrikeVal">0°</output></div>
+      <div class="buttons"><button id="resetPlanePosition">Nullstill flytting</button><button id="deletePlane" style="color:#a41b24">Slett valt plan</button></div>
+    </fieldset>
+    <p id="planeInfo" class="small">Breidd er målt langs planet, sentrert om strøklinja. Sliderane justerer valt plan, eller neste nye plan.</p>
+  </details>
+  <details open>
+    <summary style="margin-top:12px">Boltar · retning og lengde</summary>
+    <p class="small">Klikk bergflata med «Plasser bolt». Innfestinga står fast. Retning: 0° nord, 90° aust (rutenett-nord i UTM). Helling: minus ned, pluss opp.</p>
+    <label for="boltSelect">Bolt som skal justerast</label>
+    <select id="boltSelect" style="width:100%"><option value="">Ny bolt (standardverdiar)</option></select>
+    <fieldset id="boltSettings" disabled style="border:0;padding:0;margin:0">
+      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltAzimuth">Retning</label><input id="boltAzimuth" type="range" min="0" max="360" step="1" value="0"><output id="boltAzimuthVal">0°</output></div>
+      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltInclination">Helling</label><input id="boltInclination" type="range" min="-90" max="90" step="1" value="-10"><output id="boltInclinationVal">−10°</output></div>
+      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltLength">Lengde</label><select id="boltLength"><option value="3" selected>3 m</option><option value="4">4 m</option><option value="5">5 m</option><option value="6">6 m</option></select><output id="boltLengthVal">3 m</output></div>
+      <div class="slider-row" style="grid-template-columns:65px 1fr 65px"><label for="boltDiameter">Diameter</label><select id="boltDiameter"><option value="16">Ø16</option><option value="20" selected>Ø20</option><option value="25">Ø25</option><option value="32">Ø32</option></select><output id="boltDiameterVal">25 mm</output></div>
+      <div class="buttons"><button id="reverseBolt">Snu retning</button><button id="deleteBolt" disabled style="color:#a41b24">Slett valt bolt</button></div>
+    </fieldset>
+    <p class="small">Felta gjeld valt bolt eller neste nye bolt. For betre synlegheit blir bolten vist med dobbel diameter og 30 cm utstikk motsett boltretninga. Lengde og diameter i felta og JSON er faktiske verdiar; utstikket er berre vising.</p>
+    <p id="boltInfo" class="small"></p>
+  </details>
+  <div id="status" class="small">Lastar ArcGIS JavaScript SDK …</div>
+  <div id="error" class="small"></div>
+  <div id="more">Boltar og plan blir haldne separat for kvar scene medan sida er open. Last ned JSON for kvar scene før du lukkar eller lastar sida på nytt. Denne testen endrar ikkje Web Scene eller Enterprise-data.</div>
+</aside>
+<script>
+(() => {
+'use strict';
+const ITEM_ID = 'fa7914fe23134a09a3c44483de2da30a';
+const PORTAL_URL = 'https://kart-vegvesen.maps.arcgis.com';
+const CLIENT_ID = 'F3Cwg9Dh6auYGLlX';
+const BOLT_DISPLAY = Object.freeze({protrusion_m:0.3,diameterScale:2});
+const $ = (id) => document.getElementById(id);
+let mode = 'navigate', placed = [], visuals = [], view, annotations, currentSceneId = null, sceneBusy = false;
+let planeStart=null, planeMarker=null, refreshPlanes=()=>{}, refreshBolts=()=>{}, boltMarkers, syncSliceControls=()=>{};
+const sceneDrafts = new Map();
+window.addEventListener('beforeunload',evt=>{
+  if(placed.length || [...sceneDrafts.values()].some(draft=>draft.length)){evt.preventDefault();evt.returnValue='';}
+});
+const sphereSymbol=(diameter)=>({type:'point-3d',symbolLayers:[{type:'object',resource:{primitive:'sphere'},width:diameter,height:diameter,depth:diameter,material:{color:'#e00000'}}]});
+
+const status = (txt) => $('status').textContent = txt;
+const error = (e) => { console.error(e); $('error').textContent = 'Feil: ' + (e?.message || String(e)); };
+const enable = () => { $('planeLength').disabled = !view || sceneBusy || !placed.some(g=>g.attributes.category==='plane' && g.attributes.id===$('planeSelect').value); syncSliceControls(); $('boltSettings').disabled = !view || sceneBusy; $('deleteBolt').disabled = !view || sceneBusy || !placed.some(g=>g.attributes.category==='bolt' && g.attributes.id===$('boltSelect').value); $('planeTransform').disabled = !view || sceneBusy || !placed.some(g=>g.attributes.category==='plane' && g.attributes.id===$('planeSelect').value); $('plane').disabled = !view || sceneBusy || $('hideMesh').checked; $('flipDip').disabled = !view || sceneBusy; $('bolt').disabled = !view || sceneBusy || $('hideMesh').checked; $('navigate').disabled = !view || sceneBusy; $('save').disabled = !placed.length || sceneBusy; $('undo').disabled = (!placed.length && !planeStart) || sceneBusy; $('zoomBolts').disabled = !placed.length || sceneBusy; };
+const changeMode = (m) => { planeStart=null;if(planeMarker)annotations?.remove(planeMarker);planeMarker=null; mode = m; for(const id of ['bolt','plane','slice','navigate'])$(id).classList.toggle('active',m===id); if(view) view.container.style.cursor = m!=='navigate' ? 'crosshair':'default'; enable(); status(m==='slice' ? 'Klikk første punkt langs det loddrette snittet. Esc avbryt.' : m==='plane' ? 'Klikk første punkt langs strøket. Esc avbryt.' : m==='bolt' ? 'Klikk på bergflata for å plassere ein bolt.' : 'Naviger i modellen. Vel bolt eller plan for annotering.'); };
+$('plane').onclick = () => changeMode('plane');
+window.addEventListener('keydown',evt=>{if(evt.key==='Escape')changeMode('navigate');});
+$('bolt').onclick = () => changeMode('bolt');
+$('navigate').onclick = () => changeMode('navigate');
+$('undo').onclick = () => { if(planeStart){changeMode(mode);return;} placed.pop();const visual=visuals.pop();if(visual) annotations.remove(visual);refreshPlanes();refreshBolts();enable();status(`${placed.length} annotasjon(ar) står att.`); };
+$('zoomBolts').onclick = async () => { if(!view || !placed.length)return; try { await view.goTo({target:visuals.map(g=>g.geometry),scale:600}, {duration:900}); } catch(e) {error(e);} };
+$('save').onclick = () => {
+  const result = {format:'Bergmerke3D',version:2,websceneId:currentSceneId,portal:PORTAL_URL,display:{bolt:BOLT_DISPLAY},exportedAt:new Date().toISOString(),graphics:placed.map(g=>g.toJSON())};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+  const a=document.createElement('a'); a.href=url;a.download='bergmerke-3d-annotasjonar.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+require([
+  'esri/WebScene', 'esri/views/SceneView', 'esri/layers/GraphicsLayer', 'esri/Graphic', 'esri/portal/Portal', 'esri/portal/PortalItem', 'esri/identity/IdentityManager', 'esri/identity/OAuthInfo', 'esri/geometry/Mesh', 'esri/geometry/Polyline', 'esri/geometry/Point', 'esri/analysis/SliceAnalysis', 'esri/analysis/SlicePlane'
+], function(WebScene,SceneView,GraphicsLayer,Graphic,Portal,PortalItem,esriId,OAuthInfo,Mesh,Polyline,Point,SliceAnalysis,SlicePlane) {
+  let sliceAnalysis=null, sliceDefinition=null, sliceSide=1;
+  syncSliceControls=()=>{
+    $('slice').disabled=!view||sceneBusy||$('hideMesh').checked;
+    $('sliceSettings').disabled=!view||sceneBusy||!sliceDefinition;
+  };
+  function clearSlice(){
+    if(sliceAnalysis)view?.analyses.remove(sliceAnalysis);
+    sliceAnalysis=null;sliceDefinition=null;sliceSide=1;
+    $('sliceOffset').value=0;$('sliceOffsetVal').textContent='0 m';
+    $('sliceInfo').textContent='Ingen aktivt snitt. Definer eit nytt med to klikk. Snittet blir fjerna ved scenebyte.';
+    syncSliceControls();
+  }
+  function sliceShape(d,offset,side,width,height){
+    const heading=(d.strike+90)%360,angle=heading*Math.PI/180;
+    const origin=translatedOrigin(d.origin,[Math.sin(angle)*offset,Math.cos(angle)*offset,0],d.spatialReference);
+    // ArcGIS tilt is measured from a horizontal plane; 90 degrees is vertical.
+    return new SlicePlane({position:new Point({x:origin[0],y:origin[1],z:origin[2],spatialReference:d.spatialReference}),heading:(heading+(side<0?180:0))%360,tilt:90,width,height});
+  }
+  async function updateSlice(){
+    if(!sliceDefinition||!view||sceneBusy)return;
+    if(['sliceWidth','sliceHeight'].some(id=>!$(id).validity.valid||$(id).value===''))return;
+    try{
+      const shape=sliceShape(sliceDefinition,Number($('sliceOffset').value),sliceSide,Number($('sliceWidth').value),Number($('sliceHeight').value));
+      if(!sliceAnalysis){sliceAnalysis=new SliceAnalysis({shape,tiltEnabled:true});view.analyses.add(sliceAnalysis);}
+      else sliceAnalysis.shape=shape;
+      sliceAnalysis.excludedLayers.removeAll();
+      if($('sliceKeepAnnotations').checked)sliceAnalysis.excludedLayers.addMany([annotations,boltMarkers]);
+      const analysis=sliceAnalysis,ownerView=view;
+      const analysisView=await ownerView.whenAnalysisView(analysis);
+      if(view!==ownerView||sliceAnalysis!==analysis)return;
+      analysisView.active=true;
+      $('sliceOffsetVal').textContent=$('sliceOffset').value+' m';
+      $('sliceInfo').textContent=`Loddrett snitt langs ${sliceDefinition.strike.toFixed(1)}°. Flytting vinkelrett på snittet: ${$('sliceOffset').value} m. ${$('sliceKeepAnnotations').checked?'Boltar og plan blir viste heile.':'Boltar og plan blir òg snitta.'}`;
+      syncSliceControls();
+    }catch(e){error(e);}
+  }
+  $('slice').onclick=()=>{clearSlice();changeMode('slice');};
+  $('clearSlice').onclick=()=>{clearSlice();changeMode('navigate');};
+  $('flipSlice').onclick=()=>{sliceSide*=-1;updateSlice();};
+  for(const id of ['sliceOffset','sliceWidth','sliceHeight'])$(id).oninput=updateSlice;
+  $('sliceKeepAnnotations').onchange=updateSlice;
+  function addSlice(p){
+    if(!planeStart){planeStart=p.clone();planeMarker=new Graphic({geometry:p.clone(),symbol:sphereSymbol(0.4)});annotations.add(planeMarker);enable();status('Klikk andre punkt langs det loddrette snittet. Esc avbryt.');return;}
+    const first=planeStart,sr=p.spatialReference;
+    let east=p.x-first.x,north=p.y-first.y;
+    const origin=[(first.x+p.x)/2,(first.y+p.y)/2,(first.z+p.z)/2];
+    if(sr.isWebMercator){const lat=2*Math.atan(Math.exp(origin[1]/6378137))-Math.PI/2;east*=Math.cos(lat);north*=Math.cos(lat);}
+    else if(sr.isWGS84){east*=Math.PI/180*6378137*Math.cos(origin[1]*Math.PI/180);north*=Math.PI/180*6378137;}
+    else {const wkid=sr.latestWkid||sr.wkid;if(!((wkid>=32601&&wkid<=32660)||(wkid>=32701&&wkid<=32760)||(wkid>=25828&&wkid<=25838)))throw new Error('Snittverktøyet støttar Web Mercator, WGS84 og UTM i meter.');}
+    if(Math.hypot(east,north)<0.1){status('Vel andre punkt minst 10 cm unna første punkt i XY.');return;}
+    sliceDefinition={origin,spatialReference:sr,strike:(Math.atan2(east,north)*180/Math.PI+360)%360};
+    $('sliceWidth').value=Math.min(10000,Math.max(100,Math.ceil(Math.hypot(east,north)*1.5)));
+    changeMode('navigate');updateSlice();status('Loddrett snitt definert. Juster flytting, storleik eller snittside i panelet.');
+  }
+  let inspectionMeshes=[], inspectionGround=null, originalGroundOpacity=1, originalNavigationConstraint=null;
+  function updateInspection(){
+    const hidden=$('hideMesh').checked;
+    inspectionMeshes.forEach(({layer,visible})=>{layer.visible=hidden?false:visible;});
+    if(inspectionGround){
+      inspectionGround.opacity=originalGroundOpacity*(1-Number($('groundTransparency').value)/100);
+      inspectionGround.navigationConstraint=hidden?{type:'none'}:originalNavigationConstraint;
+    }
+    $('groundTransparencyVal').textContent=$('groundTransparency').value+' %';
+    $('meshVisibilityInfo').textContent=inspectionMeshes.length ? (hidden?'Mesh er skjult. Boltar og plan er synlege dersom terrenget ikkje dekkjer dei. Slå på mesh før du plasserer nye annotasjonar.':'Mesh er vist med scena sine opphavlege synlegheitsval. Terrengslideren påverkar berre bakken under mesh.') : 'Ingen Integrated Mesh-lag funne. Slideren påverkar terrenget.';
+    enable();
+  }
+  $('hideMesh').onchange=()=>{
+    if($('hideMesh').checked){changeMode('navigate');$('groundTransparency').value=100;}
+    else $('groundTransparency').value=0;
+    updateInspection();
+  };
+  $('groundTransparency').oninput=updateInspection;
+  const boltFields={boltAzimuth:'azimuth_deg',boltInclination:'inclination_deg',boltLength:'length_m',boltDiameter:'diameter_mm'};
+  const selectedBolt=()=>placed.find(g=>g.attributes.category==='bolt' && g.attributes.id===$('boltSelect').value);
+  function boltVector(a){
+    const az=a.azimuth_deg*Math.PI/180,inc=a.inclination_deg*Math.PI/180;
+    return [a.length_m*Math.cos(inc)*Math.sin(az),a.length_m*Math.cos(inc)*Math.cos(az),a.length_m*Math.sin(inc)];
+  }
+  function boltGeometry(a,sr){
+    const wkid=sr.latestWkid||sr.wkid;
+    if(!sr.isWebMercator && !sr.isWGS84 && !((wkid>=32601&&wkid<=32660)||(wkid>=32701&&wkid<=32760)||(wkid>=25828&&wkid<=25838)))throw new Error('Boltverktøyet støttar Web Mercator, WGS84 og UTM i meter.');
+    return new Polyline({spatialReference:sr,hasZ:true,paths:[[a.anchor.slice(),translatedOrigin(a.anchor,boltVector(a),sr)]]});
+  }
+  const boltSymbol=(a,scale=1)=>({type:'line-3d',symbolLayers:[{type:'path',profile:'circle',width:a.diameter_mm/1000*scale,cap:'butt',material:{color:'#e00000'}}]});
+  function boltDisplayGeometry(a,sr){
+    const geometry=boltGeometry(a,sr);
+    const outward=boltVector({...a,length_m:-BOLT_DISPLAY.protrusion_m});
+    geometry.paths=[[translatedOrigin(a.anchor,outward,sr),geometry.paths[0][1].slice()]];
+    return geometry;
+  }
+  function annotationVisual(g){
+    const visual=g.clone();
+    if(g.attributes.category==='bolt'){
+      visual.geometry=boltDisplayGeometry(g.attributes,g.geometry.spatialReference);
+      visual.symbol=boltSymbol(g.attributes,BOLT_DISPLAY.diameterScale);
+    }
+    return visual;
+  }
+  function readBolt(){
+    const g=selectedBolt();
+    for(const [id,field] of Object.entries(boltFields)){
+      if(g)$(id).value=g.attributes[field];
+      $(id+'Val').textContent=id==='boltDiameter'?'Ø'+$(id).value:id==='boltLength'?$(id).value+' m':$(id).value+'°';
+    }
+    $('boltInfo').textContent=g ? `Innfesting: X ${g.attributes.anchor[0].toFixed(2)}, Y ${g.attributes.anchor[1].toFixed(2)}, Z ${g.attributes.anchor[2].toFixed(2)}. Snu retning vender heile bolten 180° rundt innfestinga.` : 'Vel verdiar for neste bolt, eller vel ein eksisterande bolt i lista.';
+    enable();
+  }
+  function updateBoltMarkers(){
+    if(!boltMarkers)return;
+    boltMarkers.removeAll();
+    for(const g of placed.filter(g=>g.attributes.category==='bolt')){
+      const a=g.attributes;
+      boltMarkers.add(new Graphic({geometry:new Point({x:a.anchor[0],y:a.anchor[1],z:a.anchor[2],spatialReference:g.geometry.spatialReference}),symbol:{type:'point-3d',symbolLayers:[{type:'icon',resource:{primitive:'circle'},size:9,material:{color:a.id===$('boltSelect').value?'#ffcc00':'#e00000'},outline:{color:'white',size:1}}]}}));
+    }
+  }
+  refreshBolts=()=>{
+    const selected=$('boltSelect').value;
+    $('boltSelect').replaceChildren(new Option('Ny bolt (standardverdiar)',''));
+    placed.filter(g=>g.attributes.category==='bolt').forEach((g,i)=>$('boltSelect').add(new Option(`Bolt ${i+1}`,g.attributes.id)));
+    if([...$('boltSelect').options].some(o=>o.value===selected))$('boltSelect').value=selected;
+    readBolt();updateBoltMarkers();
+  };
+  $('boltSelect').onchange=()=>{readBolt();updateBoltMarkers();};
+  function editBolt(){
+    if(sceneBusy)return;
+    const g=selectedBolt();
+    try{
+      if(g){
+        const a={...g.attributes};for(const [id,field] of Object.entries(boltFields))a[field]=Number($(id).value);
+        const geometry=boltGeometry(a,g.geometry.spatialReference);
+        g.attributes=a;g.geometry=geometry;g.symbol=boltSymbol(a);
+        const visual=visuals[placed.indexOf(g)];visual.geometry=boltDisplayGeometry(a,g.geometry.spatialReference);visual.symbol=boltSymbol(a,BOLT_DISPLAY.diameterScale);
+      }
+      readBolt();
+    }catch(e){error(e);}
+  }
+  for(const id of Object.keys(boltFields))$(id)[['boltLength','boltDiameter'].includes(id)?'onchange':'oninput']=editBolt;
+  $('reverseBolt').onclick=()=>{$('boltAzimuth').value=(Number($('boltAzimuth').value)+180)%360;$('boltInclination').value=-Number($('boltInclination').value);editBolt();};
+  $('deleteBolt').onclick=()=>{
+    const g=selectedBolt();if(!g||sceneBusy)return;
+    const i=placed.indexOf(g);annotations.remove(visuals[i]);placed.splice(i,1);visuals.splice(i,1);refreshBolts();status('Valt bolt er sletta.');
+  };
+  function addBolt(p){
+    const a={category:'bolt',id:crypto.randomUUID(),createdAt:new Date().toISOString(),anchor:[p.x,p.y,p.z]};
+    for(const [id,field] of Object.entries(boltFields))a[field]=Number($(id).value);
+    const g=new Graphic({geometry:boltGeometry(a,p.spatialReference),symbol:boltSymbol(a),attributes:a});
+    placed.push(g);const visual=annotationVisual(g);visuals.push(visual);annotations.add(visual);
+    changeMode('navigate');refreshBolts();$('boltSelect').value=a.id;readBolt();updateBoltMarkers();
+    status('Bolt plassert. Juster retning, helling, lengde og diameter. Gul markør viser innfestinga til valt bolt.');
+  }
+  let fallSide=1;
+  const planeColorCounters=new Map();
+  function nextPlaneColor(){
+    const index=planeColorCounters.get(currentSceneId)||0;
+    planeColorCounters.set(currentSceneId,index+1);
+    const palette=[[0,170,220],[230,145,30],[155,85,210],[35,170,100],[225,75,130],[100,125,225],[170,150,35],[30,175,170]];
+    if(index<palette.length)return [...palette[index],0.5];
+    const h=((index-palette.length)*137.508+15)%360;
+    const c=0.7,x=c*(1-Math.abs((h/60)%2-1)),m=0.15;
+    const rgb=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x];
+    return [...rgb.map(v=>Math.round((v+m)*255)),0.5];
+  }
+  const selectedPlane=()=>placed.find(g=>g.attributes.category==='plane' && g.attributes.id===$('planeSelect').value);
+  function planeGeometry(a,sr){
+    const angle=a.dip*Math.PI/180, half=a.width/2;
+    const ux=Math.sin(a.strike*Math.PI/180),uy=Math.cos(a.strike*Math.PI/180);
+    const vx=uy*a.side*Math.cos(angle),vy=-ux*a.side*Math.cos(angle),vz=-Math.sin(angle);
+    const position=[];
+    for(const [s,t] of [[-1,-1],[1,-1],[1,1],[-1,1]])position.push(s*a.length/2*ux+t*half*vx,s*a.length/2*uy+t*half*vy,t*half*vz);
+    return new Mesh({spatialReference:sr,vertexSpace:{type:a.localSpace?'local':'georeferenced',origin:a.origin},vertexAttributes:{position},components:[{faces:[0,1,2,0,2,3],shading:'flat',material:{doubleSided:true}}]});
+  }
+  function readPlane(){
+    const g=selectedPlane();
+    if(g){$('dip').value=g.attributes.dip;$('planeWidth').value=g.attributes.width;$('planeLength').max=Math.max(100,Math.ceil(g.attributes.length));$('planeLength').value=g.attributes.length;fallSide=g.attributes.side;}
+    $('planeLength').disabled=!g || sceneBusy;
+    $('planeLengthVal').textContent=g?g.attributes.length.toFixed(1)+' m':'–';
+    $('planeColor').style.backgroundColor=g?`rgb(${(g.attributes.color||[0,170,220]).slice(0,3).join(',')})`:'transparent';
+    const offsets=g?.attributes.offsets||[0,0,0];
+    ['planeEast','planeNorth','planeUp'].forEach((id,i)=>$(id).value=offsets[i]);
+    $('planeStrike').value=g?.attributes.strike||0;
+    $('planeStrikeVal').textContent=Number($('planeStrike').value).toFixed(1)+'°';
+    enable();
+    $('dipVal').textContent=$('dip').value+'°';$('planeWidthVal').textContent=$('planeWidth').value+' m';
+    if(g){const a=g.attributes;const bearing=(a.strike+90*a.side+360)%360;$('planeInfo').textContent=`Strøk: ${a.strike.toFixed(1)}° / ${((a.strike+180)%360).toFixed(1)}°. Fall: ${a.dip}° mot ${bearing.toFixed(1)}°. Lengd langs strøk: ${a.length.toFixed(2)} m. ${a.localSpace?'Retningar relativt til nord.':'Retningar relativt til rutenett-nord.'}`;}
+    else $('planeInfo').textContent='Sliderane gjeld neste nye plan. Breidd er målt langs planet, sentrert om strøklinja.';
+  }
+  refreshPlanes=()=>{
+    const selected=$('planeSelect').value;
+    $('planeSelect').replaceChildren(new Option('Nytt plan (standardverdiar)',''));
+    placed.filter(g=>g.attributes.category==='plane').forEach((g,i)=>$('planeSelect').add(new Option(`Plan ${i+1}`,g.attributes.id)));
+    if([...$('planeSelect').options].some(o=>o.value===selected))$('planeSelect').value=selected;
+    readPlane();
+  };
+  $('planeSelect').onchange=readPlane;
+  function editPlane(evt){
+    const g=selectedPlane();
+    if(g && !sceneBusy){const a={...g.attributes,dip:Number($('dip').value),width:Number($('planeWidth').value),length:evt?.target?.id==='planeLength'?Number($('planeLength').value):g.attributes.length,side:fallSide};g.geometry=planeGeometry(a,g.geometry.spatialReference);g.attributes=a;visuals[placed.indexOf(g)].geometry=g.geometry.clone();}
+    readPlane();
+  }
+  for(const id of ['dip','planeWidth','planeLength'])$(id).oninput=editPlane;
+  $('flipDip').onclick=()=>{fallSide*=-1;editPlane();};
+  function translatedOrigin(base,offsets,sr){
+    const [east,north,up]=offsets;
+    if(sr.isWebMercator){
+      const radius=6378137;
+      const lat=2*Math.atan(Math.exp(base[1]/radius))-Math.PI/2;
+      const newLat=lat+north/radius;
+      if(Math.abs(newLat)>=85*Math.PI/180)throw new Error('Flyttinga er utanfor støtta breiddegrad.');
+      return [base[0]+east/Math.cos(lat),radius*Math.log(Math.tan(Math.PI/4+newLat/2)),base[2]+up];
+    }
+    if(sr.isWGS84){
+      const degreesPerMetre=180/(Math.PI*6378137);
+      const lat=base[1]*Math.PI/180;
+      if(Math.abs(base[1]+north*degreesPerMetre)>=85)throw new Error('Flyttinga er utanfor støtta breiddegrad.');
+      return [base[0]+east*degreesPerMetre/Math.cos(lat),base[1]+north*degreesPerMetre,base[2]+up];
+    }
+    return [base[0]+east,base[1]+north,base[2]+up];
+  }
+  function transformPlane(){
+    const g=selectedPlane();if(!g || sceneBusy)return;
+    const inputs=['planeEast','planeNorth','planeUp','planeStrike'];
+    if(inputs.some(id=>!$(id).validity.valid || $(id).value===''))return;
+    const offsets=inputs.slice(0,3).map(id=>Number($(id).value));
+    try{
+      const baseOrigin=g.attributes.baseOrigin||g.attributes.origin.slice();
+      const a={...g.attributes,baseOrigin,offsets,strike:Number($('planeStrike').value)%360,origin:translatedOrigin(baseOrigin,offsets,g.geometry.spatialReference)};
+      const geometry=planeGeometry(a,g.geometry.spatialReference);
+      g.attributes=a;g.geometry=geometry;visuals[placed.indexOf(g)].geometry=geometry.clone();
+      $('error').textContent='';readPlane();
+    }catch(e){error(e);}
+  }
+  for(const id of ['planeEast','planeNorth','planeUp','planeStrike'])$(id).oninput=transformPlane;
+  $('resetPlanePosition').onclick=()=>{for(const id of ['planeEast','planeNorth','planeUp'])$(id).value=0;transformPlane();};
+  $('deletePlane').onclick=()=>{
+    const g=selectedPlane();if(!g || sceneBusy)return;
+    const index=placed.indexOf(g);annotations.remove(visuals[index]);
+    placed.splice(index,1);visuals.splice(index,1);refreshPlanes();enable();
+    status('Valt plan er sletta.');
+  };
+  function addPlane(p){
+    if(!planeStart){planeStart=p.clone();planeMarker=new Graphic({geometry:p.clone(),symbol:sphereSymbol(0.4)});annotations.add(planeMarker);enable();status('Klikk andre punkt langs strøket. Esc avbryt.');return;}
+    const first=planeStart,sr=p.spatialReference;
+    const localSpace=sr.isWebMercator || sr.isWGS84;
+    let east,north;
+    const origin=[(first.x+p.x)/2,(first.y+p.y)/2,(first.z+p.z)/2];
+    if(localSpace){
+      const lat=sr.isWebMercator ? (2*Math.atan(Math.exp(origin[1]/6378137))-Math.PI/2) : origin[1]*Math.PI/180;
+      const factor=sr.isWebMercator ? Math.cos(lat) : Math.PI/180*6378137;
+      east=(p.x-first.x)*factor*(sr.isWebMercator?1:Math.cos(lat));north=(p.y-first.y)*factor;
+    }else{
+      // UTM and ETRS89 UTM use metres. Reject unknown units instead of guessing.
+      const wkid=sr.latestWkid||sr.wkid;
+      if(!((wkid>=32601&&wkid<=32760)||(wkid>=25828&&wkid<=25838)))throw new Error('Planverktøyet støttar Web Mercator, WGS84 og UTM i meter.');
+      east=p.x-first.x;north=p.y-first.y;
+    }
+    const length=Math.hypot(east,north);
+    if(length<0.1){status('Punkta er for nær kvarandre. Vel andre punkt minst 10 cm unna.');return;}
+    const a={category:'plane',id:crypto.randomUUID(),createdAt:new Date().toISOString(),origin,localSpace,length,strike:(Math.atan2(east,north)*180/Math.PI+360)%360,dip:Number($('dip').value),width:Number($('planeWidth').value),side:fallSide,color:nextPlaneColor()};
+    const g=new Graphic({geometry:planeGeometry(a,sr),attributes:a,symbol:{type:'mesh-3d',symbolLayers:[{type:'fill',material:{color:a.color},edges:{type:'solid',color:a.color.slice(0,3).map(v=>Math.round(v*0.55)),size:1.5}}]}});
+    placed.push(g);const visual=g.clone();visuals.push(visual);annotations.add(visual);
+    changeMode('navigate');refreshPlanes();$('planeSelect').value=a.id;readPlane();enable();
+    const dz=Math.abs(first.z-p.z);status(`Plan oppretta. Juster fall og breidd i panelet.${dz>0.5?` Strøk er vassrett; høgdeskilnaden på ${dz.toFixed(2)} m mellom klikka er jamna ut.`:''}`);
+  }
+  esriId.registerOAuthInfos([new OAuthInfo({appId:CLIENT_ID,portalUrl:PORTAL_URL,flowType:'auto',popup:false})]);
+  const sharingUrl = PORTAL_URL + "/sharing";
+  $('login').onclick = () => {
+    status("Opnar SSO-pålogging …");
+    esriId.getCredential(sharingUrl).then(startScene).catch(error);
+  };
+  let started = false;
+  async function startScene(){
+    if(started)return;started=true;
+    try {
+      portal.authMode = 'immediate';
+      await portal.load();
+      $('account').textContent = `Innlogga som ${portal.user.username}`;
+      $('login').hidden=true;
+      $('scenePicker').hidden=false;
+      const groups = await portal.user.fetchGroups();
+      groups.sort((a,b)=>a.title.localeCompare(b.title,'nn')).forEach(group=>{
+        $('groupSelect').add(new Option(group.title,group.id));
+      });
+      await searchScenes();
+    } catch(e) { started=false; $('login').hidden=false; error(e); status('Kunne ikkje hente sceneveljaren. Prøv innlogging på nytt.'); }
+  }
+  const portal = new Portal({url:PORTAL_URL});
+  let searchVersion = 0, nextQuery = null;
+  function pickerState(){
+    $('openScene').disabled = sceneBusy || !$('sceneSelect').value;
+  }
+  async function searchScenes(append=false){
+    const version = ++searchVersion;
+    const group = $('groupSelect').value;
+    // Keep user text inside a quoted portal search term.
+    const term = $('searchText').value.trim().replace(/[\\"]/g,' ');
+    const params = append ? nextQuery : {query:`type:"Web Scene"${group ? ` AND group:${group}` : ''}${term ? ` AND title:"${term}"` : ''}`,num:100,start:1,sortField:'title',sortOrder:'asc'};
+    if(!params)return;
+    nextQuery=null;
+    $('moreScenes').hidden=true;
+    if(!append){ $('sceneSelect').replaceChildren(); $('sceneSelect').disabled=true; pickerState(); }
+    $('sceneCount').textContent='Hentar scener …';
+    $('error').textContent='';
+    try {
+      const result = await portal.queryItems(params);
+      if(version!==searchVersion)return;
+      result.results.forEach(item=>$('sceneSelect').add(new Option(`${item.title} (${item.owner})`,item.id)));
+      if(!append && [...$('sceneSelect').options].some(option=>option.value===ITEM_ID)) $('sceneSelect').value=ITEM_ID;
+      nextQuery=result.nextQueryParams?.start > 0 ? result.nextQueryParams : null;
+      $('moreScenes').hidden=!nextQuery;
+      $('sceneSelect').disabled=!$('sceneSelect').options.length;
+      $('sceneCount').textContent=$('sceneSelect').options.length ? `${$('sceneSelect').options.length} av ${result.total} scener viste.` : 'Ingen scener funne. Prøv ei anna gruppe eller eit anna søk.';
+      pickerState();
+      status('Vel ei scene og trykk «Opne scene».');
+    } catch(e){ if(version!==searchVersion)return; error(e); $('sceneCount').textContent='Kunne ikkje hente scener. Prøv søket på nytt.'; pickerState(); }
+  }
+  $('sceneSearch').onsubmit=evt=>{evt.preventDefault();searchScenes();};
+  $('groupSelect').onchange=()=>searchScenes();
+  $('sceneSelect').onchange=pickerState;
+  $('moreScenes').onclick=()=>searchScenes(true);
+  $('openScene').onclick=()=>loadScene($('sceneSelect').value);
+  async function loadScene(id) {
+    if(!id || sceneBusy)return;
+    if(id===currentSceneId && view){status('Denne scena er allereie opna.');return;}
+    sceneBusy=true;enable();pickerState();
+    const scene = new WebScene({portalItem:new PortalItem({id,portal})});
+    try {
+      $('error').textContent='';
+      status('Hentar sikra Web Scene …');
+      await scene.load();
+      clearSlice();
+      $('hideMesh').disabled=true;$('groundTransparency').disabled=true;
+      if(currentSceneId)sceneDrafts.set(currentSceneId,placed);
+      if(view){view.destroy();view=null;}
+      currentSceneId=id;
+      placed=sceneDrafts.get(id)||[];
+      visuals=placed.map(annotationVisual);
+      annotations = new GraphicsLayer({title:'Bergmerke – mellombelse boltar',elevationInfo:{mode:'absolute-height'},graphics:visuals});
+      scene.add(annotations);
+      boltMarkers = new GraphicsLayer({title:'Boltinnfestingar',elevationInfo:{mode:'absolute-height'}});
+      scene.add(boltMarkers);
+      view = new SceneView({container:'viewDiv',map:scene,popupEnabled:false,qualityProfile:'high'});
+      await view.when();
+      changeMode('navigate');refreshPlanes();refreshBolts();
+      $('currentScene').textContent=`Open scene: ${scene.portalItem.title}.`;
+      const meshLayers = scene.allLayers.filter(layer => layer.type === 'integrated-mesh' || layer.type === 'integrated-mesh-3dtiles');
+      inspectionMeshes=meshLayers.toArray().map(layer=>({layer,visible:layer.visible}));
+      inspectionGround=scene.ground;
+      originalGroundOpacity=scene.ground.opacity;
+      originalNavigationConstraint=scene.ground.navigationConstraint;
+      $('hideMesh').checked=false;$('groundTransparency').value=0;
+      $('hideMesh').disabled=!inspectionMeshes.length;$('groundTransparency').disabled=false;
+      updateInspection();
+      status(`Web Scene opna. ${meshLayers.length} Integrated Mesh-lag funne. Vel «Plasser bolt».`);
+      view.on('click', (evt) => {
+        if(sceneBusy || mode === 'navigate' || $('hideMesh').checked) return;
+        evt.stopPropagation();
+        try {
+          // toMap brukar den synlege mesh-overflata og deretter bakken når ingen mesh blir treft.
+          const p = view.toMap({x:evt.x,y:evt.y});
+          if(!p || !Number.isFinite(p.z)) {status('Ingen 3D-treff. Prøv å klikke direkte på modellen.');return;}
+          if(mode==='plane'){addPlane(p);return;}
+          if(mode==='slice'){addSlice(p);return;}
+          addBolt(p);
+        } catch(e) {error(e);}
+      });
+    } catch(e) {
+      if(view?.map===scene){view.destroy();view=null;currentSceneId=null;sceneDrafts.set(id,placed);$('currentScene').textContent='Scena kunne ikkje opnast. Vel scene og prøv på nytt.';}
+      error(e);status('Kunne ikkje opne scena. Kontroller tilgang til scena og laga ho inneheld.');
+    } finally {sceneBusy=false;enable();pickerState();}
+  }
+  status('Kontrollerer SSO-innlogging …');
+  esriId.checkSignInStatus(sharingUrl).then(startScene).catch(() => {
+    status('Ikkje innlogga. Trykk «Logg inn med SSO».');
+  });
+});
+})();
+</script>
+</body>
+</html>
