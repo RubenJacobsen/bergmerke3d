@@ -20,6 +20,7 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
 #searchText{flex:1;min-width:0;width:120px}
 </style>
 <style>
+#noteLines{position:absolute;inset:0;width:100%;height:100%;z-index:8;pointer-events:none}#noteLayer{position:absolute;inset:0;z-index:9;pointer-events:none}.noteLabel{position:absolute;pointer-events:auto;cursor:move;background:#ffffffcc;padding:4px 7px;font-weight:bold;white-space:pre-wrap}.noteLabel.selected{outline:2px solid #00b7bb}
 #toolToggle{position:absolute;right:14px;top:16px;z-index:25;background:#fff;box-shadow:0 3px 14px #0004;font-size:16px}
 #toolBar{position:absolute;right:14px;top:65px;z-index:25;background:#fffffff5;border-radius:10px;padding:9px;box-shadow:0 3px 18px #0004;display:flex;flex-direction:column;gap:6px;width:126px}
 #toolBar[hidden],.mapCard[hidden],#lassoOverlay[hidden]{display:none!important}
@@ -31,10 +32,6 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
 #lassoOverlay{position:absolute;inset:0;z-index:19;pointer-events:none;width:100%;height:100%}
 #lassoOverlay path{stroke:#00aab5;stroke-width:2;fill:#00c8c833;stroke-dasharray:5 3}
 #measureHost{position:absolute;right:153px;top:65px;z-index:24;max-width:min(320px,calc(100vw - 180px));background:white;padding:8px;border-radius:8px;box-shadow:0 3px 18px #0004}#stopMeasureBtn{width:100%;background:#e6f5f4;margin-bottom:5px}
-#noteLines{position:absolute;inset:0;width:100%;height:100%;z-index:8;pointer-events:none;overflow:visible}#noteLayer{position:absolute;inset:0;z-index:9;pointer-events:none}
-.noteLabel{position:absolute;pointer-events:auto;cursor:move;white-space:pre-wrap;max-width:260px;padding:4px 7px;border-radius:4px;background:#ffffffbb;font-weight:700;font-size:15px;text-shadow:0 1px 2px #fff;user-select:none}
-.noteLabel.selected{outline:2px solid #00b7bb}
-#cropFrame{position:absolute;z-index:12;pointer-events:none;border:3px dashed #fff;outline:2px solid #087f86;box-shadow:0 0 0 9999px #0002;box-sizing:border-box}#cropFrame[hidden]{display:none!important}
 #imageTools{position:absolute;right:153px;top:65px;z-index:27;width:min(270px,calc(100vw - 190px));max-height:65vh;overflow:auto;background:#fffffff5;border-radius:10px;padding:12px;box-shadow:0 3px 18px #0004;font-size:13px}
 #imageTools[hidden],#imageGallery[hidden]{display:none!important}
 .imageToolsTitle,.imageGalleryTitle{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
@@ -49,7 +46,7 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
 <script src="https://js.arcgis.com/4.34/"></script>
 </head>
 <body>
-<div id="viewDiv"></div><div id="cropFrame" hidden aria-hidden="true"></div><svg id="noteLines" aria-hidden="true"></svg><div id="noteLayer"></div>
+<div id="viewDiv"></div><svg id="noteLines" aria-hidden="true"></svg><div id="noteLayer"></div>
 <button type="button" id="toolToggle" aria-expanded="false" aria-controls="toolBar" title="Opne verktøylinje">☰ Verktøy</button>
 <nav id="toolBar" hidden aria-label="Kartverktøy">
 <button type="button" id="panBtn" disabled>✋ Panorer</button>
@@ -58,6 +55,7 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
 <button type="button" id="legendBtn">◈ Symbol</button>
 <button type="button" id="measureBtn" disabled>↔ Mål avstand</button>
 <button type="button" id="summaryBtn">▤ Boltliste</button>
+<button type="button" id="toggleNotesBtn" aria-pressed="false">◉ Skjul annotasjonar</button>
 <button type="button" id="imageToolBtn">▣ Bildeeksport</button>
 </nav>
 <svg id="lassoOverlay" hidden aria-hidden="true"><path id="lassoPath" d=""></path></svg>
@@ -75,9 +73,6 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
 <section id="imageTools" class="imageTools" hidden aria-label="Bildeeksport">
   <div class="imageToolsTitle"><strong>Bildeeksport</strong><button type="button" id="closeImageTools" aria-label="Lukk bildeeksport">×</button></div>
   <p class="small">Flytt kamera til ønskt utsnitt, og lagre ein template. Gjenta langs heile skjeringa.</p>
-  <label for="presetFormat">Sideformat for Word</label>
-  <select id="presetFormat"><option value="landscape">A4 liggende (ca. 1,414:1)</option><option value="portrait">A4 stående (ca. 1:1,414)</option></select>
-  <div id="cropHelp" class="small">Den stipla ramma viser utsnittet som blir eksportert. Flytt kameraet for å velje motiv.</div>
   <button type="button" id="addPreset" disabled>+ Template (lagre kameravisning)</button>
   <div id="presetList" class="presetList"></div>
   <button type="button" id="generateImages" disabled>Generer bilder (.jpg)</button>
@@ -117,7 +112,7 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
     <button id="bolt" disabled>● Plasser bolt</button>
     <button id="plane" disabled>▱ Teikn plan</button><button id="note" disabled>✎ Annotasjon</button>
     <button id="slice" disabled>Loddrett snitt</button>
-    <button id="navigate" class="active" disabled>Hand / naviger</button>
+    
     <button id="undo" disabled>Angre siste</button>
     <button id="save" disabled>Lagre JSON</button>
     <button id="zoomBolts" disabled>Zoom til annotasjonar</button>
@@ -169,11 +164,7 @@ h1{font-size:18px;margin:0 0 6px}p{font-size:13px;margin:5px 0 12px;line-height:
     <p class="small">Felta gjeld valde boltar eller neste nye bolt. Alle boltar blir viste med same forstørra tverrsnitt (300 mm) og 30 cm utstikk motsett boltretninga. Lengde og diameter i felta og JSON er faktiske verdiar; utstikket er berre vising.</p>
     <p id="boltInfo" class="small"></p>
   </details>
-  <details open><summary>Annotasjonar</summary>
-  <label for="noteText">Tekst</label><textarea id="noteText" rows="2" style="width:95%" placeholder="Skriv annotasjonstekst"></textarea>
-  <label for="noteColor">Skriftfarge</label><select id="noteColor"><option value="#111111">Svart</option><option value="#e22b2b">Raud</option><option value="#dddddd">Lys grå</option></select>
-  <button id="deleteNote" disabled>Slett vald annotasjon</button>
-  <p class="small">Klikk for å feste pila til bergflata. Dra teksten på skjermen for å flytte han i X/Y. Teksten held seg lesbar.</p></details>
+  <details open><summary>Annotasjonar</summary><label for="noteText">Tekst</label><textarea id="noteText" rows="2" style="width:95%"></textarea><label for="noteColor">Farge</label><select id="noteColor"><option value="#111111">Svart</option><option value="#e22b2b">Raud</option><option value="#dddddd">Lys grå</option></select><button id="deleteNote" disabled>Slett annotasjon</button></details>
   <div id="status" class="small">Lastar ArcGIS JavaScript SDK …</div>
   <div id="error" class="small"></div>
   <div id="more">Boltar og plan blir haldne separat for kvar scene medan sida er open. Last ned JSON for kvar scene før du lukkar eller lastar sida på nytt. Denne testen endrar ikkje Web Scene eller Enterprise-data.</div>
@@ -192,14 +183,12 @@ const selectedBoltIds=new Set();
 const selectedBolts=()=>placed.filter(g=>g.attributes.category==='bolt' && selectedBoltIds.has(g.attributes.id));
 let lassoActive=false, measureWidget=null;
 let imageBusy=false;
-let selectedNoteId=null;
-let refreshNotes=()=>{};
+let notesHidden=false;let selectedNoteId=null;let refreshNotes=()=>{};
 const imagePresetsByScene=new Map();
-const presetAspect={landscape:Math.SQRT2,portrait:1/Math.SQRT2};
 let imagePresets=[];
 let generatedImages=[];
 function stopMeasurement(){
- if(measureWidget){try{measureWidget.clearMeasurement();}catch(e){console.warn(e);}try{view?.ui.remove(measureWidget);}catch(e){console.warn(e);}try{measureWidget.destroy();}catch(e){console.warn(e);}measureWidget=null;}
+ if(measureWidget){try{measureWidget.viewModel?.clear?.();measureWidget.destroy();}catch(e){console.warn(e);}measureWidget=null;}
  $('measureWidgetHost').replaceChildren();$('measureHost').hidden=true;
  $('measureBtn').classList.remove('active');$('measureBtn').setAttribute('aria-pressed','false');
 }
@@ -214,26 +203,17 @@ function setLasso(active){
 }
 $('toolToggle').onclick=()=>{const show=$('toolBar').hidden;$('toolBar').hidden=!show;$('toolToggle').setAttribute('aria-expanded',String(show));};
 $('lassoBtn').onclick=()=>{const next=!lassoActive;stopMeasurement();changeMode('navigate');setLasso(next);};
-$('panBtn').onclick=()=>{stopMeasurement();setLasso(false);changeMode('navigate');status('Panorer aktiv. Ingen teikne- eller måleverktøy er aktive.');};
+$('panBtn').onclick=()=>{stopMeasurement();setLasso(false);selectedNoteId=null;$('deleteNote').disabled=true;refreshNotes();changeMode('navigate');status('Panorer aktiv. Ingen teikne- eller måleverktøy er aktive.');};
 $('stopMeasureBtn').onclick=()=>{$('panBtn').click();};
 $('legendBtn').onclick=()=>{$('legendCard').hidden=!$('legendCard').hidden;$('summaryCard').hidden=true;};
 $('summaryBtn').onclick=()=>{renderSummary();$('summaryCard').hidden=!$('summaryCard').hidden;$('legendCard').hidden=true;};
+$('toggleNotesBtn').onclick=()=>{notesHidden=!notesHidden;$('toggleNotesBtn').textContent=notesHidden?'◉ Vis annotasjonar':'◉ Skjul annotasjonar';$('toggleNotesBtn').setAttribute('aria-pressed',String(notesHidden));refreshNotes();};
 for(const btn of document.querySelectorAll('[data-close]'))btn.onclick=()=>{$(btn.dataset.close).hidden=true;};
 const sceneDrafts = new Map();
-function updateCropFrame(){
- const frame=$('cropFrame');if($('imageTools').hidden||!view){frame.hidden=true;return;}
- const ratio=presetAspect[$('presetFormat').value]||Math.SQRT2;
- const w=view.width,h=view.height;
- const width=Math.min(w*0.72,h*0.72*ratio),height=width/ratio;
- frame.style.width=width+'px';frame.style.height=height+'px';
- frame.style.left=(w-width)/2+'px';frame.style.top=(h-height)/2+'px';frame.hidden=false;
-}
-$('presetFormat').onchange=updateCropFrame;
-window.addEventListener('resize',updateCropFrame);
 function showImageTools(show){
  $('imageTools').hidden=!show;
  $('imageToolBtn').classList.toggle('active',show);
- $('imageToolBtn').setAttribute('aria-pressed',String(show));updateCropFrame();
+ $('imageToolBtn').setAttribute('aria-pressed',String(show));
 }
 $('imageToolBtn').onclick=()=>showImageTools($('imageTools').hidden);
 $('closeImageTools').onclick=()=>showImageTools(false);
@@ -242,9 +222,9 @@ function renderPresets(){
  const list=$('presetList');list.replaceChildren();
  imagePresets.forEach((preset,i)=>{
    const row=document.createElement('div');row.className='presetRow';
-   const name=document.createElement('span');name.textContent=preset.name+' ('+(preset.format==='portrait'?'ståande':'liggande')+')';
+   const name=document.createElement('span');name.textContent=preset.name;
    const go=document.createElement('button');go.type='button';go.textContent='Vis';go.title='Gå til kameravisninga';
-   go.disabled=imageBusy;go.onclick=async()=>{if(!view)return;try{$('presetFormat').value=preset.format||'landscape';updateCropFrame();await view.goTo(preset.camera.clone(),{duration:400});}catch(e){error(e);}};
+   go.disabled=imageBusy;go.onclick=async()=>{if(!view)return;try{await view.goTo(preset.camera.clone(),{duration:400});}catch(e){error(e);}};
    const del=document.createElement('button');del.type='button';del.textContent='×';del.title='Slett template';del.disabled=imageBusy;
    del.onclick=()=>{imagePresets.splice(i,1);renderPresets();};
    row.append(name,go,del);list.append(row);
@@ -254,7 +234,7 @@ function renderPresets(){
 }
 $('addPreset').onclick=()=>{
  if(!view||sceneBusy||imageBusy)return;
- imagePresets.push({id:crypto.randomUUID(),name:`Template ${imagePresets.length+1}`,camera:view.camera.clone(),format:$('presetFormat').value});
+ imagePresets.push({id:crypto.randomUUID(),name:`Template ${imagePresets.length+1}`,camera:view.camera.clone()});
  renderPresets();status('Kameraposisjon lagra som template.');
 };
 function showImages(){
@@ -268,24 +248,6 @@ function showImages(){
    card.append(title,img,download);list.append(card);
  }
  $('imageGallery').hidden=false;
-}
-async function compositeScreenshotNotes(dataUrl,owner,area){
- const notes=placed.filter(g=>g.attributes.category==='note');if(!notes.length)return dataUrl;
- const img=new Image();img.src=dataUrl;await img.decode();
- const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
- const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
- const scaleX=canvas.width/area.width,scaleY=canvas.height/area.height;
- for(const g of notes){
-  const a=g.attributes,p=g.geometry;
-  const pt=owner.toScreen(p);if(!pt)continue;
-  const x=(pt.x-area.x)*scaleX,y=(pt.y-area.y)*scaleY,tx=x+a.dx*scaleX,ty=y+a.dy*scaleY;
-  if(x<0||y<0||x>canvas.width||y>canvas.height)continue;
-  ctx.strokeStyle=a.color;ctx.lineWidth=2*scaleX;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty);ctx.stroke();
-  const ang=Math.atan2(y-ty,x-tx);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-12*Math.cos(ang-.4),y-12*Math.sin(ang-.4));ctx.lineTo(x-12*Math.cos(ang+.4),y-12*Math.sin(ang+.4));ctx.closePath();ctx.fillStyle=a.color;ctx.fill();
-  ctx.font=`bold ${Math.max(14,15*scaleX)}px Arial`;ctx.fillStyle=a.color;
-  a.text.split('\n').forEach((line,i)=>ctx.fillText(line,tx,ty+i*20*scaleY));
- }
- return canvas.toDataURL('image/jpeg',.9);
 }
 async function withTimeout(promise,ms,label){
  let timer;
@@ -311,13 +273,9 @@ $('generateImages').onclick=async()=>{
        // Direkte kameratildeling unngår at ein goTo-animasjon blokkerer eksporten.
        owner.camera=preset.camera.clone();
        await delay(1200);
-       const ratio=presetAspect[preset.format]||Math.SQRT2;
-       const w=owner.width,h=owner.height;const cw=Math.floor(Math.min(w*0.72,h*0.72*ratio));const ch=Math.floor(cw/ratio);
-       const area={x:Math.floor((w-cw)/2),y:Math.floor((h-ch)/2),width:cw,height:ch};
-       const shot=await withTimeout(owner.takeScreenshot({format:'jpg',quality:90,area,width:preset.format==='portrait'?1200:1697,height:preset.format==='portrait'?1697:1200}),15000,'Skjermbilete '+preset.name);
+       const shot=await withTimeout(owner.takeScreenshot({format:'jpg',quality:90}),15000,'Skjermbilete '+preset.name);
        if(!shot?.dataUrl)throw new Error('Tomt skjermbilete.');
-       const annotatedUrl=await compositeScreenshotNotes(shot.dataUrl,owner,area);
-       images.push({name:preset.name,dataUrl:annotatedUrl,filename:`bergmerke_${String(i+1).padStart(3,'0')}.jpg`});
+       images.push({name:preset.name,dataUrl:shot.dataUrl,filename:`bergmerke_${String(i+1).padStart(3,'0')}.jpg`});
        generatedImages=images.slice();showImages();
      }catch(e){failures++;error(e);}
    }
@@ -338,14 +296,15 @@ const sphereSymbol=(diameter)=>({type:'point-3d',symbolLayers:[{type:'object',re
 
 const status = (txt) => $('status').textContent = txt;
 const error = (e) => { console.error(e); $('error').textContent = 'Feil: ' + (e?.message || String(e)); };
-const enable = () => { $('planeLength').disabled = !view || sceneBusy || !placed.some(g=>g.attributes.category==='plane' && g.attributes.id===$('planeSelect').value); syncSliceControls(); $('boltSettings').disabled = !view || sceneBusy; $('deleteBolt').disabled = !view || sceneBusy || !selectedBolts().length; $('planeTransform').disabled = !view || sceneBusy || !placed.some(g=>g.attributes.category==='plane' && g.attributes.id===$('planeSelect').value); $('plane').disabled = !view || sceneBusy || $('hideMesh').checked; $('note').disabled=!view||sceneBusy||$('hideMesh').checked; $('flipDip').disabled = !view || sceneBusy; $('bolt').disabled = !view || sceneBusy || $('hideMesh').checked; $('navigate').disabled = !view || sceneBusy; $('save').disabled = !placed.length || sceneBusy; $('undo').disabled = (!placed.length && !planeStart) || sceneBusy; $('zoomBolts').disabled = !placed.length || sceneBusy; $('panBtn').disabled=!view||sceneBusy; $('lassoBtn').disabled=!view||sceneBusy; $('measureBtn').disabled=!view||sceneBusy; $('addPreset').disabled=!view||sceneBusy||imageBusy; $('generateImages').disabled=!view||sceneBusy||imageBusy||!imagePresets.length; $('deleteSelectedBtn').disabled=!selectedBolts().length||sceneBusy; };
-const changeMode = (m) => { if(m!=='navigate'){stopMeasurement();setLasso(false);}planeStart=null;if(planeMarker)annotations?.remove(planeMarker);planeMarker=null; mode = m; for(const id of ['bolt','plane','slice','note','navigate'])$(id).classList.toggle('active',m===id); if(view) view.container.style.cursor = m!=='navigate' ? 'crosshair':'default'; enable(); status(m==='slice' ? 'Klikk første punkt langs det loddrette snittet. Esc avbryt.' : m==='plane' ? 'Klikk første punkt langs strøket. Esc avbryt.' : m==='note' ? 'Klikk på bergflata for å feste ein annotasjon.' : m==='bolt' ? 'Klikk på bergflata for å plassere ein bolt.' : 'Naviger i modellen. Vel bolt eller plan for annotering.'); };
+const enable = () => { $('planeLength').disabled = !view || sceneBusy || !placed.some(g=>g.attributes.category==='plane' && g.attributes.id===$('planeSelect').value); syncSliceControls(); $('boltSettings').disabled = !view || sceneBusy; $('deleteBolt').disabled = !view || sceneBusy || !selectedBolts().length; $('planeTransform').disabled = !view || sceneBusy || !placed.some(g=>g.attributes.category==='plane' && g.attributes.id===$('planeSelect').value); $('plane').disabled = !view || sceneBusy || $('hideMesh').checked; $('note').disabled=!view||sceneBusy||$('hideMesh').checked; $('flipDip').disabled = !view || sceneBusy; $('bolt').disabled = !view || sceneBusy || $('hideMesh').checked;  $('save').disabled = !placed.length || sceneBusy; $('undo').disabled = (!placed.length && !planeStart) || sceneBusy; $('zoomBolts').disabled = !placed.length || sceneBusy; $('panBtn').disabled=!view||sceneBusy; $('lassoBtn').disabled=!view||sceneBusy; $('measureBtn').disabled=!view||sceneBusy; $('addPreset').disabled=!view||sceneBusy||imageBusy; $('generateImages').disabled=!view||sceneBusy||imageBusy||!imagePresets.length; $('deleteSelectedBtn').disabled=!selectedBolts().length||sceneBusy; };
+const changeMode = (m) => { if(m!=='navigate'){stopMeasurement();setLasso(false);}planeStart=null;if(planeMarker)annotations?.remove(planeMarker);planeMarker=null; mode = m; for(const id of ['bolt','plane','slice','note'])$(id).classList.toggle('active',m===id); if(view) view.container.style.cursor = m!=='navigate' ? 'crosshair':'default'; enable(); status(m==='slice' ? 'Klikk første punkt langs det loddrette snittet. Esc avbryt.' : m==='plane' ? 'Klikk første punkt langs strøket. Esc avbryt.' : m==='note'?'Klikk på bergflata for annotasjon.':m==='bolt' ? 'Klikk på bergflata for å plassere ein bolt.' : 'Naviger i modellen. Vel bolt eller plan for annotering.'); };
 $('plane').onclick = () => changeMode('plane');
 window.addEventListener('keydown',evt=>{if(evt.key==='Escape')$('panBtn').click();});
-$('bolt').onclick = () => changeMode('bolt');
-$('note').onclick=()=>changeMode('note');
-$('navigate').onclick = () => $('panBtn').click();
-$('undo').onclick = () => { if(planeStart){changeMode(mode);return;} const removed=placed.pop();if(removed?.attributes.category==='bolt')selectedBoltIds.delete(removed.attributes.id);const visual=visuals.pop();if(visual) annotations.remove(visual);refreshPlanes();refreshBolts();refreshNotes();enable();status(`${placed.length} annotasjon(ar) står att.`); };
+$('bolt').onclick = () => changeMode('bolt');$('note').onclick=()=>changeMode('note');
+
+const undoLast=()=>{ if(planeStart){changeMode(mode);return;} if(!placed.length)return; const removed=placed.pop();if(removed?.attributes.category==='note'){selectedNoteId=null;$('deleteNote').disabled=true;}if(removed?.attributes.category==='bolt')selectedBoltIds.delete(removed.attributes.id);const visual=visuals.pop();if(visual) annotations.remove(visual);refreshPlanes();refreshBolts();enable();refreshNotes();status(`${placed.length} annotasjon(ar) står att.`); };
+$('undo').onclick=undoLast;
+window.addEventListener('keydown',evt=>{if((evt.ctrlKey||evt.metaKey)&&evt.key.toLowerCase()==='z'&&!evt.altKey&&!evt.repeat){const target=evt.target;if(target?.matches?.('input,textarea,[contenteditable=true]'))return;evt.preventDefault();if(!sceneBusy&&placed.length)undoLast();}});
 $('zoomBolts').onclick = async () => { if(!view || !placed.length)return; try { await view.goTo({target:visuals.map(g=>g.geometry),scale:600}, {duration:900}); } catch(e) {error(e);} };
 $('save').onclick = () => {
   const result = {format:'Bergmerke3D',version:2,websceneId:currentSceneId,portal:PORTAL_URL,display:{bolt:BOLT_DISPLAY},exportedAt:new Date().toISOString(),graphics:placed.map(g=>g.toJSON())};
@@ -372,8 +331,7 @@ require([
     setLasso(false);changeMode('navigate');
     try{
       $('measureHost').hidden=false;
-      measureWidget=new DirectLineMeasurement3D({view,unit:'meters'});
-      view.ui.add(measureWidget,'bottom-left');
+      measureWidget=new DirectLineMeasurement3D({view,container:'measureWidgetHost',unit:'meters'});
       $('measureBtn').classList.add('active');$('measureBtn').setAttribute('aria-pressed','true');
       measureWidget.viewModel.start();
       status('Mål direkte avstand mellom to punkt. Trykk Mål avstand på nytt for å avslutte.');
@@ -548,33 +506,12 @@ require([
   }
   $('deleteBolt').onclick=deleteSelectedBolts;
   $('deleteSelectedBtn').onclick=deleteSelectedBolts;
-  function estimateSurfaceNormal(screen,point){
-    // Lokal tangent fra 3D-overflata rundt klikket, ikkje kameraet.
-    // toMap kan treffe terrenget dersom mesh ikkje er tilgjengeleg; då bruk kamera som fallback.
-    const d=5,p1=view.toMap({x:screen.x-d,y:screen.y}),p2=view.toMap({x:screen.x+d,y:screen.y});
-    const p3=view.toMap({x:screen.x,y:screen.y-d}),p4=view.toMap({x:screen.x,y:screen.y+d});
-    if(![p1,p2,p3,p4].every(p=>p&&Number.isFinite(p.z)))return null;
-    const sr=point.spatialReference;
-    const meters=(p)=>{if(sr.isWebMercator){const lat=2*Math.atan(Math.exp(point.y/6378137))-Math.PI/2;return [(p.x-point.x)*Math.cos(lat),(p.y-point.y)*Math.cos(lat),p.z-point.z];}
-      if(sr.isWGS84){const r=Math.PI/180*6378137;return [(p.x-point.x)*r*Math.cos(point.y*Math.PI/180),(p.y-point.y)*r,p.z-point.z];}
-      return [p.x-point.x,p.y-point.y,p.z-point.z];};
-    const a=meters(p2).map((x,i)=>x-meters(p1)[i]),b=meters(p4).map((x,i)=>x-meters(p3)[i]);
-    let n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-    const length=Math.hypot(...n);if(length<0.01)return null;n=n.map(x=>x/length);
-    // Vel normal som peikar vekk frå kameraet og inn i bergflata.
-    const az=view.camera.heading*Math.PI/180,tilt=view.camera.tilt*Math.PI/180;
-    const toward=[Math.sin(az)*Math.sin(tilt),Math.cos(az)*Math.sin(tilt),-Math.cos(tilt)];
-    if(n.reduce((sum,x,i)=>sum+x*toward[i],0)<0)n=n.map(x=>-x);
-    return n;
-  }
-  function addBolt(p,screen){
+  function addBolt(p){
     const a={category:'bolt',id:crypto.randomUUID(),createdAt:new Date().toISOString(),anchor:[p.x,p.y,p.z]};
     for(const [id,field] of Object.entries(boltFields))a[field]=Number($(id).value);
     // Kameraet ser mot berget ved klikk: legg boltaksen vidare inn i modellen.
     // Kamera heading er retninga ein ser mot, tilt 90 er vassrett.
     if(view?.camera){a.azimuth_deg=((view.camera.heading%360)+360)%360; a.inclination_deg=Math.max(-90,Math.min(90,view.camera.tilt-90));}
-    const normal=screen?estimateSurfaceNormal(screen,p):null;
-    if(normal){a.azimuth_deg=(Math.atan2(normal[0],normal[1])*180/Math.PI+360)%360;a.inclination_deg=Math.asin(normal[2])*180/Math.PI;}
     const g=new Graphic({geometry:boltGeometry(a,p.spatialReference),symbol:boltDataSymbol(a),attributes:a});
     placed.push(g);selectedBoltIds.clear();selectedBoltIds.add(a.id);
     const visual=annotationVisual(g);visuals.push(visual);annotations.add(visual);
@@ -582,37 +519,26 @@ require([
   }
 
   function addNote(p){
-    const text=$('noteText').value.trim()||'Annotasjon';
-    const a={category:'note',id:crypto.randomUUID(),text,color:$('noteColor').value,anchor:[p.x,p.y,p.z],dx:70,dy:-50,createdAt:new Date().toISOString()};
+    const a={category:'note',id:crypto.randomUUID(),text:$('noteText').value.trim()||'Annotasjon',color:$('noteColor').value,anchor:[p.x,p.y,p.z],dx:70,dy:-50};
     const g=new Graphic({geometry:p.clone(),attributes:a,symbol:{type:'simple-marker',size:0,color:[0,0,0,0]}});
-    placed.push(g);visuals.push(g.clone());annotations.add(visuals[visuals.length-1]);
-    selectedNoteId=a.id;refreshNotes();status('Annotasjon oppretta. Dra teksten til ønskt plassering.');
+    placed.push(g);visuals.push(g.clone());annotations.add(visuals.at(-1));selectedNoteId=a.id;refreshNotes();enable();
   }
   refreshNotes=()=>{
     const root=$('noteLayer'),svg=$('noteLines');root.replaceChildren();svg.replaceChildren();
+    if(notesHidden||!view)return;
     for(const g of placed.filter(g=>g.attributes.category==='note')){
-      const a=g.attributes,p=new Point({x:a.anchor[0],y:a.anchor[1],z:a.anchor[2],spatialReference:g.geometry.spatialReference});
-      const pt=view?.toScreen(p);if(!pt||!Number.isFinite(pt.x))continue;
-      const x=pt.x+a.dx,y=pt.y+a.dy;
-      const label=document.createElement('div');label.className='noteLabel'+(a.id===selectedNoteId?' selected':'');
-      label.textContent=a.text;label.style.color=a.color;label.style.left=x+'px';label.style.top=y+'px';label.dataset.noteId=a.id;
-      label.addEventListener('pointerdown',evt=>{
-        evt.preventDefault();evt.stopPropagation();selectedNoteId=a.id;
-        $('noteText').value=a.text;$('noteColor').value=a.color;$('deleteNote').disabled=false;
-        label.classList.add('selected');const startX=evt.clientX,startY=evt.clientY,ox=a.dx,oy=a.dy;
-        label.setPointerCapture(evt.pointerId);
-        const move=e=>{a.dx=ox+e.clientX-startX;a.dy=oy+e.clientY-startY;label.style.left=pt.x+a.dx+'px';label.style.top=pt.y+a.dy+'px';line.setAttribute('x2',pt.x+a.dx);line.setAttribute('y2',pt.y+a.dy);};
-        const up=()=>{label.removeEventListener('pointermove',move);label.removeEventListener('pointerup',up);refreshNotes();};
-        label.addEventListener('pointermove',move);label.addEventListener('pointerup',up,{once:true});
-      });
+      const a=g.attributes,pt=view.toScreen(g.geometry);if(!pt)continue;
+      const label=document.createElement('div');label.className='noteLabel'+(a.id===selectedNoteId?' selected':'');label.textContent=a.text;label.style.color=a.color;
+      label.style.left=pt.x+a.dx+'px';label.style.top=pt.y+a.dy+'px';
       const line=document.createElementNS('http://www.w3.org/2000/svg','line');
-      for(const [k,v] of Object.entries({x1:pt.x,y1:pt.y,x2:x,y2:y,stroke:a.color,'stroke-width':2}))line.setAttribute(k,v);
+      for(const [key,val] of Object.entries({x1:pt.x,y1:pt.y,x2:pt.x+a.dx,y2:pt.y+a.dy,stroke:a.color,'stroke-width':2}))line.setAttribute(key,val);
       svg.append(line);root.append(label);
+      label.onpointerdown=evt=>{evt.stopPropagation();selectedNoteId=a.id;$('noteText').value=a.text;$('noteColor').value=a.color;$('deleteNote').disabled=false;refreshNotes();const active=[...root.children].find(el=>el.textContent===a.text&&el.classList.contains('selected'));if(!active)return;active.setPointerCapture(evt.pointerId);const sx=evt.clientX,sy=evt.clientY,dx=a.dx,dy=a.dy;active.onpointermove=e=>{if(!active.hasPointerCapture(e.pointerId))return;a.dx=dx+e.clientX-sx;a.dy=dy+e.clientY-sy;active.style.left=pt.x+a.dx+'px';active.style.top=pt.y+a.dy+'px';line.setAttribute('x2',pt.x+a.dx);line.setAttribute('y2',pt.y+a.dy);};active.onpointerup=()=>refreshNotes();};
     }
   };
-  $('noteText').onchange=()=>{const g=placed.find(g=>g.attributes.id===selectedNoteId&&g.attributes.category==='note');if(g){g.attributes.text=$('noteText').value;refreshNotes();}};
-  $('noteColor').onchange=()=>{const g=placed.find(g=>g.attributes.id===selectedNoteId&&g.attributes.category==='note');if(g){g.attributes.color=$('noteColor').value;refreshNotes();}};
-  $('deleteNote').onclick=()=>{const i=placed.findIndex(g=>g.attributes.id===selectedNoteId&&g.attributes.category==='note');if(i<0)return;annotations.remove(visuals[i]);placed.splice(i,1);visuals.splice(i,1);selectedNoteId=null;$('deleteNote').disabled=true;refreshNotes();enable();};
+  $('noteText').onchange=()=>{const g=placed.find(g=>g.attributes.category==='note'&&g.attributes.id===selectedNoteId);if(g){g.attributes.text=$('noteText').value;refreshNotes();}};
+  $('noteColor').onchange=()=>{const g=placed.find(g=>g.attributes.category==='note'&&g.attributes.id===selectedNoteId);if(g){g.attributes.color=$('noteColor').value;refreshNotes();}};
+  $('deleteNote').onclick=()=>{const i=placed.findIndex(g=>g.attributes.category==='note'&&g.attributes.id===selectedNoteId);if(i<0)return;annotations.remove(visuals[i]);placed.splice(i,1);visuals.splice(i,1);selectedNoteId=null;$('deleteNote').disabled=true;refreshNotes();enable();};
 
   let fallSide=1;
   const planeColorCounters=new Map();
@@ -844,9 +770,8 @@ require([
           const p=view.toMap({x:evt.x,y:evt.y});
           if(!p||!Number.isFinite(p.z)){status('Ingen 3D-treff. Prøv å klikke direkte på modellen.');return;}
           if(mode==='plane'){addPlane(p);return;}
-          if(mode==='slice'){addSlice(p);return;}
-          if(mode==='note'){addNote(p);return;}
-          addBolt(p,{x:evt.x,y:evt.y});
+          if(mode==='slice'){addSlice(p);return;}if(mode==='note'){addNote(p);return;}
+          addBolt(p);
         }catch(e){error(e);}
       });
       // Lasso er eit skjermrom-utval: boltar som er projiserte inne i polygonet blir valde.
